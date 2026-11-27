@@ -1,0 +1,6 @@
+﻿kaggle/
+media_uji/
+tests/
+__pycache__/
+*.pyc
+.env

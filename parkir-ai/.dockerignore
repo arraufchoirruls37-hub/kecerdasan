@@ -1,0 +1,25 @@
+# Data lokal (SQLite, unggahan, kunci sesi) tidak boleh masuk image
+data/
+!data/.gitkeep
+
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+
+.git/
+.gitignore
+.vscode/
+.idea/
+
+# Bukan bagian dari aplikasi runtime
+kaggle/
+media_uji/
+tests/
+deploy/
+*.md
+
+# File build container
+Dockerfile
+docker-compose.yml
+.dockerignore

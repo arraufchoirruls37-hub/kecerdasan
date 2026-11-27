@@ -1,0 +1,6 @@
+# Konfigurasi Caddy (opsional, untuk HTTPS otomatis dengan domain)
+# Pakai jika kamu punya domain sendiri. Tanpa domain, buka langsung http://IP:8000
+
+parkir.example.com {
+	reverse_proxy parkir:8000
+}

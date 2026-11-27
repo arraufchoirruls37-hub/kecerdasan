@@ -1,0 +1,31 @@
+name: parkir-ai
+
+services:
+  parkir:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: parkir-ai:latest
+    container_name: parkir-ai
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PARKIR_HOST: 0.0.0.0
+      PARKIR_PORT: "8000"
+      PARKIR_DATA: /app/data
+      PARKIR_BATAS_UNGGAH_GB: "4"
+    volumes:
+      # Data persisten: parkir.db, unggahan, bingkai, kunci sesi
+      - parkir-data:/app/data
+    # Batas RAM aman untuk VM Always Free 12 GB (inference YOLO + video)
+    mem_limit: 8g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/sesi"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+
+volumes:
+  parkir-data:

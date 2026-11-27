@@ -1,0 +1,35 @@
+{
+  "model": "yolo26s.pt",
+  "imgsz": 640,
+  "epochs": 60,
+  "kelas": [
+    "empty",
+    "occupied"
+  ],
+  "distribusi": {
+    "train": {
+      "gambar": 144,
+      "gambar_tanpa_label": 0,
+      "kotak": {
+        "empty": 1332,
+        "occupied": 2748
+      }
+    },
+    "val": {
+      "gambar": 6,
+      "gambar_tanpa_label": 0,
+      "kotak": {
+        "empty": 51,
+        "occupied": 171
+      }
+    }
+  },
+  "precision": 0.9740245113404348,
+  "recall": 0.9676642586859305,
+  "map50": 0.9899331027690845,
+  "map50_95": 0.917078785223177,
+  "map50_95_per_kelas": {
+    "empty": 0.9236868141231206,
+    "occupied": 0.9104707563232335
+  }
+}
