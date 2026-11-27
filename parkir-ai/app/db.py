@@ -141,7 +141,7 @@ def buat_akun_pertama(nama: str, sandi_hash: str, waktu: float) -> int | None:
 def ambil_pengguna(nama: str) -> dict | None:
     with koneksi() as c:
         r = c.execute("SELECT * FROM pengguna WHERE nama = ?", (nama,)).fetchone()
-    return dict(r) if r else None
+        return dict(r) if r else None
 
 
 def ambil_setelan() -> dict:
@@ -180,7 +180,7 @@ def daftar_posisi() -> list[dict]:
 def ambil_posisi(pid: int) -> dict | None:
     with koneksi() as c:
         r = c.execute("SELECT * FROM posisi WHERE id = ?", (pid,)).fetchone()
-    return _posisi(r) if r else None
+        return _posisi(r) if r else None
 
 
 def buat_posisi(nama: str, waktu: float) -> int:
@@ -222,15 +222,15 @@ def daftar_slot(pid: int) -> list[dict]:
             "FROM slot s LEFT JOIN kantong k ON k.id = s.kantong_id WHERE s.posisi_id = ? ORDER BY s.no",
             (pid,),
         ).fetchall()
-    return [
-        {
-            "no": r["no"],
-            "poligon": json.loads(r["poligon"]),
-            "kantong_no": r["kantong_no"],
-            "tertutup": bool(r["tertutup"]),
-        }
-        for r in rows
-    ]
+        return [
+            {
+                "no": r["no"],
+                "poligon": json.loads(r["poligon"]),
+                "kantong_no": r["kantong_no"],
+                "tertutup": bool(r["tertutup"]),
+            }
+            for r in rows
+        ]
 
 
 def simpan_slot(pid: int, daftar: Iterable[dict]) -> None:
@@ -275,7 +275,7 @@ def daftar_kantong(pid: int) -> list[dict]:
         for k in ks:
             nos = [r["no"] for r in c.execute("SELECT no FROM slot WHERE kantong_id = ? ORDER BY no", (k["id"],))]
             hasil.append({"id": k["id"], "no": k["no"], "tertutup": bool(k["tertutup"]), "slot": nos})
-    return hasil
+        return hasil
 
 
 def ambil_kantong(kid: int) -> dict | None:
@@ -284,7 +284,7 @@ def ambil_kantong(kid: int) -> dict | None:
         if not k:
             return None
         nos = [r["no"] for r in c.execute("SELECT no FROM slot WHERE kantong_id = ? ORDER BY no", (kid,))]
-    return {"id": k["id"], "posisi_id": k["posisi_id"], "no": k["no"], "tertutup": bool(k["tertutup"]), "slot": nos}
+        return {"id": k["id"], "posisi_id": k["posisi_id"], "no": k["no"], "tertutup": bool(k["tertutup"]), "slot": nos}
 
 
 def _nomor_kantong_kosong(c, pid: int) -> int:
@@ -314,7 +314,7 @@ def buat_kantong(pid: int, nos: list[int]) -> int:
         no = _nomor_kantong_kosong(c, pid)
         kid = c.execute("INSERT INTO kantong(posisi_id, no) VALUES(?,?)", (pid, no)).lastrowid
         _pindahkan_slot(c, pid, kid, nos)
-    return kid
+        return kid
 
 
 def ubah_kantong(kid: int, nos: list[int] | None = None, tertutup: bool | None = None) -> bool:
@@ -330,7 +330,7 @@ def ubah_kantong(kid: int, nos: list[int] | None = None, tertutup: bool | None =
             _pastikan_slot_ada(c, pid, nos)
             c.execute("UPDATE slot SET kantong_id = NULL WHERE kantong_id = ?", (kid,))
             _pindahkan_slot(c, pid, kid, nos)
-    return True
+        return True
 
 
 def hapus_kantong(kid: int) -> bool:
@@ -372,30 +372,22 @@ def _ringkas_pindaian(r) -> dict:
     return d
 
 
-def daftar_pindaian(pid: int | None, dari: float | None, sampai: float | None, batas: int, mulai: int):
-    where, args = [], []
-    if pid:
-        where.append("posisi_id = ?")
-        args.append(pid)
-    if dari is not None:
-        where.append("waktu >= ?")
-        args.append(dari)
-    if sampai is not None:
-        where.append("waktu <= ?")
-        args.append(sampai)
-    w = ("WHERE " + " AND ".join(where)) if where else ""
-    with koneksi() as c:
-        total = c.execute(f"SELECT COUNT(*) FROM pindaian {w}", args).fetchone()[0]
-        rows = c.execute(
-            f"SELECT p.*, po.nama AS posisi_nama FROM pindaian p JOIN posisi po ON po.id = p.posisi_id "
-            f"{w.replace('posisi_id', 'p.posisi_id').replace('waktu', 'p.waktu')} "
-            f"ORDER BY p.waktu DESC, p.id DESC LIMIT ? OFFSET ?",
-            (*args, batas, mulai),
-        ).fetchall()
-    return total, [_ringkas_pindaian(r) for r in rows]
+def _pola_cari(cari: str | None) -> str | None:
+    teks = (cari or "").strip().lower()
+    if not teks:
+        return None
+    aman = teks.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{aman}%"
 
 
-def semua_pindaian(pid: int | None, dari: float | None, sampai: float | None) -> list[dict]:
+def _filter_pindaian(
+    pid: int | None,
+    dari: float | None,
+    sampai: float | None,
+    sumber: str | None = None,
+    skenario: str | None = None,
+    cari: str | None = None,
+) -> tuple[str, list[Any]]:
     where, args = [], []
     if pid:
         where.append("p.posisi_id = ?")
@@ -406,13 +398,62 @@ def semua_pindaian(pid: int | None, dari: float | None, sampai: float | None) ->
     if sampai is not None:
         where.append("p.waktu <= ?")
         args.append(sampai)
-    w = ("WHERE " + " AND ".join(where)) if where else ""
+    if sumber:
+        where.append("p.sumber_tipe = ?")
+        args.append(sumber)
+    if skenario:
+        where.append("p.skenario = ?")
+        args.append(skenario)
+    pola = _pola_cari(cari)
+    if pola:
+        where.append(
+            "(LOWER(po.nama) LIKE ? ESCAPE '\\' OR LOWER(p.sumber_tipe) LIKE ? ESCAPE '\\' "
+            "OR LOWER(p.skenario) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p.waktu_ket, '')) LIKE ? ESCAPE '\\')"
+        )
+        args.extend([pola, pola, pola, pola])
+    return ("WHERE " + " AND ".join(where)) if where else "", args
+
+
+def daftar_pindaian(
+    pid: int | None,
+    dari: float | None,
+    sampai: float | None,
+    batas: int,
+    mulai: int,
+    sumber: str | None = None,
+    skenario: str | None = None,
+    cari: str | None = None,
+):
+    w, args = _filter_pindaian(pid, dari, sampai, sumber, skenario, cari)
+    with koneksi() as c:
+        total = c.execute(
+            f"SELECT COUNT(*) FROM pindaian p JOIN posisi po ON po.id = p.posisi_id {w}", args
+        ).fetchone()[0]
+        rows = c.execute(
+            f"SELECT p.*, po.nama AS posisi_nama FROM pindaian p JOIN posisi po ON po.id = p.posisi_id "
+            f"{w} ORDER BY p.waktu DESC, p.id DESC LIMIT ? OFFSET ?",
+            (*args, batas, mulai),
+        ).fetchall()
+    return total, [_ringkas_pindaian(r) for r in rows]
+
+
+def semua_pindaian(
+    pid: int | None,
+    dari: float | None,
+    sampai: float | None,
+    sumber: str | None = None,
+    skenario: str | None = None,
+    cari: str | None = None,
+) -> list[dict]:
+    w, args = _filter_pindaian(pid, dari, sampai, sumber, skenario, cari)
     with koneksi() as c:
         rows = c.execute(
             "SELECT p.id, p.waktu, p.waktu_media, p.waktu_ket, p.sumber_tipe, p.total, p.tertutup, p.terisi, p.kosong, "
             "p.tidak_diketahui, p.okupansi, p.skenario, p.keyakinan_rata, p.keyakinan_min, p.detail, "
             f"po.nama AS posisi_nama FROM pindaian p JOIN posisi po ON po.id = p.posisi_id {w} "
-            "ORDER BY p.waktu, p.id", args).fetchall()
+            "ORDER BY p.waktu, p.id",
+            args,
+        ).fetchall()
     hasil = []
     for r in rows:
         d = dict(r)
@@ -427,20 +468,20 @@ def ambil_pindaian(pindaian_id: int) -> dict | None:
             "SELECT p.*, po.nama AS posisi_nama FROM pindaian p JOIN posisi po ON po.id = p.posisi_id WHERE p.id = ?",
             (pindaian_id,),
         ).fetchone()
-    if not r:
-        return None
-    d = dict(r)
-    d["detail"] = json.loads(d["detail"])
-    return d
+        if not r:
+            return None
+        d = dict(r)
+        d["detail"] = json.loads(d["detail"])
+        return d
 
 
 def pindaian_terakhir(pid: int) -> dict | None:
     with koneksi() as c:
         r = c.execute("SELECT id, waktu, detail FROM pindaian WHERE posisi_id = ? ORDER BY waktu DESC, id DESC LIMIT 1",
                       (pid,)).fetchone()
-    if not r:
-        return None
-    return {"id": r["id"], "waktu": r["waktu"], "hasil": json.loads(r["detail"])}
+        if not r:
+            return None
+        return {"id": r["id"], "waktu": r["waktu"], "hasil": json.loads(r["detail"])}
 
 
 def seri_okupansi(sejak: float, maks_titik: int = 600) -> dict[int, list[list[float]]]:
@@ -464,7 +505,7 @@ def status_terakhir(pid: int) -> dict[int, str]:
             "SELECT p.slot_no, p.status FROM perubahan_slot p JOIN ("
             "SELECT slot_no, MAX(id) AS mid FROM perubahan_slot WHERE posisi_id = ? GROUP BY slot_no) m "
             "ON p.id = m.mid", (pid,)).fetchall()
-    return {r["slot_no"]: r["status"] for r in rows}
+        return {r["slot_no"]: r["status"] for r in rows}
 
 
 def simpan_perubahan(pid: int, items: list[tuple]) -> None:
@@ -477,7 +518,16 @@ def simpan_perubahan(pid: int, items: list[tuple]) -> None:
         )
 
 
-def daftar_perubahan(pid: int | None, slot_no: int | None, batas: int, mulai: int):
+def daftar_perubahan(
+    pid: int | None,
+    slot_no: int | None,
+    batas: int,
+    mulai: int,
+    status: str | None = None,
+    dari: float | None = None,
+    sampai: float | None = None,
+    cari: str | None = None,
+):
     where, args = [], []
     if pid:
         where.append("p.posisi_id = ?")
@@ -485,9 +535,27 @@ def daftar_perubahan(pid: int | None, slot_no: int | None, batas: int, mulai: in
     if slot_no is not None:
         where.append("p.slot_no = ?")
         args.append(slot_no)
+    if status:
+        where.append("p.status = ?")
+        args.append(status)
+    if dari is not None:
+        where.append("p.waktu >= ?")
+        args.append(dari)
+    if sampai is not None:
+        where.append("p.waktu <= ?")
+        args.append(sampai)
+    pola = _pola_cari(cari)
+    if pola:
+        where.append(
+            "(LOWER(po.nama) LIKE ? ESCAPE '\\' OR CAST(p.slot_no AS TEXT) LIKE ? ESCAPE '\\' "
+            "OR LOWER(p.status) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p.sebelumnya, '')) LIKE ? ESCAPE '\\')"
+        )
+        args.extend([pola, pola, pola, pola])
     w = ("WHERE " + " AND ".join(where)) if where else ""
     with koneksi() as c:
-        total = c.execute(f"SELECT COUNT(*) FROM perubahan_slot p {w}", args).fetchone()[0]
+        total = c.execute(
+            f"SELECT COUNT(*) FROM perubahan_slot p JOIN posisi po ON po.id = p.posisi_id {w}", args
+        ).fetchone()[0]
         rows = c.execute(
             f"SELECT p.id, p.posisi_id, po.nama AS posisi_nama, p.slot_no, p.waktu, p.status, p.keyakinan, p.sebelumnya "
             f"FROM perubahan_slot p JOIN posisi po ON po.id = p.posisi_id {w} ORDER BY p.id DESC LIMIT ? OFFSET ?",

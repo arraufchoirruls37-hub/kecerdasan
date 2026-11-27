@@ -134,10 +134,10 @@ def waktu_iso(epoch) -> str:
 def baris_csv(rows: list[dict]) -> Iterator[str]:
     def satu(kolom: list) -> str:
         buf = io.StringIO()
-        csv.writer(buf, lineterminator="\r\n").writerow(kolom)
+        csv.writer(buf, delimiter=";", lineterminator="\r\n").writerow(kolom)
         return buf.getvalue()
 
-    yield "﻿" + satu(KOLOM_CSV)
+    yield "\ufeff" + satu(KOLOM_CSV)
     for r in rows:
         tampil = r["waktu_media"] if r["waktu_media"] is not None else r["waktu"]
         ket = r["waktu_ket"] or "Waktu Pindai"
@@ -528,17 +528,37 @@ def create_app(detektor: Detektor | None = None) -> FastAPI:
         }
 
     @privat.get("/historis/pindaian")
-    def historis_pindaian(posisi: int | None = None, dari: float | None = None, sampai: float | None = None,
-                          batas: int = 50, mulai: int = 0):
-        total, baris = db.daftar_pindaian(posisi, dari, sampai, max(1, min(batas, 200)), max(0, mulai))
+    def historis_pindaian(
+        posisi: int | None = None,
+        dari: float | None = None,
+        sampai: float | None = None,
+        sumber: str | None = None,
+        skenario: str | None = None,
+        cari: str | None = None,
+        batas: int = 50,
+        mulai: int = 0,
+    ):
+        total, baris = db.daftar_pindaian(
+            posisi, dari, sampai, max(1, min(batas, 200)), max(0, mulai), sumber, skenario, cari
+        )
         return {"total": total, "baris": baris}
 
     @privat.get("/historis/ekspor")
-    def historis_ekspor(posisi: int | None = None, dari: float | None = None, sampai: float | None = None):
-        rows = db.semua_pindaian(posisi, dari, sampai)
+    def historis_ekspor(
+        posisi: int | None = None,
+        dari: float | None = None,
+        sampai: float | None = None,
+        sumber: str | None = None,
+        skenario: str | None = None,
+        cari: str | None = None,
+    ):
+        rows = db.semua_pindaian(posisi, dari, sampai, sumber, skenario, cari)
         nama = "historis_parkir_" + datetime.now().strftime("%Y%m%d_%H%M%S") + ".csv"
-        return StreamingResponse(baris_csv(rows), media_type="text/csv; charset=utf-8",
-                                 headers={"Content-Disposition": f'attachment; filename="{nama}"'})
+        return StreamingResponse(
+            baris_csv(rows),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{nama}"'},
+        )
 
     @privat.get("/historis/pindaian/{pindaian_id}")
     def historis_detail(pindaian_id: int):
@@ -548,8 +568,19 @@ def create_app(detektor: Detektor | None = None) -> FastAPI:
         return d
 
     @privat.get("/historis/perubahan")
-    def historis_perubahan(posisi: int | None = None, slot: int | None = None, batas: int = 100, mulai: int = 0):
-        total, baris = db.daftar_perubahan(posisi, slot, max(1, min(batas, 500)), max(0, mulai))
+    def historis_perubahan(
+        posisi: int | None = None,
+        slot: int | None = None,
+        status: str | None = None,
+        dari: float | None = None,
+        sampai: float | None = None,
+        cari: str | None = None,
+        batas: int = 100,
+        mulai: int = 0,
+    ):
+        total, baris = db.daftar_perubahan(
+            posisi, slot, max(1, min(batas, 500)), max(0, mulai), status, dari, sampai, cari
+        )
         return {"total": total, "baris": baris}
 
     @privat.delete("/historis")
